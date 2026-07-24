@@ -1,37 +1,53 @@
+from typing import Any
+
 import tweepy
 
-from config import (
-    API_KEY,
-    API_SECRET,
-    ACCESS_TOKEN,
-    ACCESS_TOKEN_SECRET,
-    BEARER_TOKEN
-)
+from config import TwitterSettings, get_twitter_settings
+
+
+class TwitterClientError(RuntimeError):
+    """Readable wrapper for errors returned by the X API."""
 
 
 class TwitterClient:
-
-    def __init__(self):
+    def __init__(self, settings: TwitterSettings | None = None) -> None:
+        settings = settings or get_twitter_settings()
 
         self.client = tweepy.Client(
-            bearer_token=BEARER_TOKEN,
-            consumer_key=API_KEY,
-            consumer_secret=API_SECRET,
-            access_token=ACCESS_TOKEN,
-            access_token_secret=ACCESS_TOKEN_SECRET,
-            wait_on_rate_limit=True
+            bearer_token=settings.bearer_token,
+            consumer_key=settings.api_key,
+            consumer_secret=settings.api_secret,
+            access_token=settings.access_token,
+            access_token_secret=settings.access_token_secret,
+            wait_on_rate_limit=True,
         )
 
-    def get_me(self):
-        return self.client.get_me(user_fields=["username", "name"])
+    def get_me(self) -> Any:
+        try:
+            return self.client.get_me(user_fields=["username", "name"])
+        except tweepy.TweepyException as error:
+            raise TwitterClientError(
+                f"Could not authenticate with the X API: {error}"
+            ) from error
 
-    def get_user_tweets(self, user_id, max_results=100):
-
-        return self.client.get_users_tweets(
-            id=user_id,
-            max_results=max_results,
-            tweet_fields=["created_at"]
-        )
-
-    def delete_tweet(self, tweet_id):
-        return self.client.delete_tweet(tweet_id)
+    def delete_tweet(self, tweet_id: str) -> Any:
+        try:
+            return self.client.delete_tweet(tweet_id)
+        except tweepy.TooManyRequests as error:
+            raise TwitterClientError(
+                "X API rate limit reached. Try again later."
+            ) from error
+        except tweepy.Unauthorized as error:
+            raise TwitterClientError(
+                "X API rejected the credentials or write permission is missing."
+            ) from error
+        except tweepy.Forbidden as error:
+            raise TwitterClientError(
+                "The X API did not allow this tweet to be deleted."
+            ) from error
+        except tweepy.NotFound as error:
+            raise TwitterClientError(
+                "Tweet not found or it was already deleted."
+            ) from error
+        except tweepy.TweepyException as error:
+            raise TwitterClientError(f"X API error: {error}") from error
