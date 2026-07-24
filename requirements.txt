@@ -1,0 +1,3 @@
+python-dotenv==1.2.2
+rich==15.0.0
+tweepy==4.17.0
